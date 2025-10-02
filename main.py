@@ -1,21 +1,18 @@
 import pandas as pd
 import os
 from datetime import datetime
+import matplotlib.pyplot as plt
 os.chdir(r'C:\Users\us\desktop\Python\Project_6\expense')
 class Analyzer:
     def __init__(self):
         try:
             self.df = pd.read_csv('data.csv')
-        except Exception:
+        except FileNotFoundError:
             print("File does not exist")
             self.df = pd.DataFrame()
             return
         self.A_Incomes = []
         self.A_Expense = []
-
-        
-        
-        
 
     def view_balance(self):
         expense = self.df.loc[self.df["Type"] == "Expense", "Amount" ]
@@ -33,17 +30,21 @@ class Analyzer:
     def view_total_expense(self):
         expense = self.df.loc[self.df["Type"] == "Expense", "Amount" ]
         self.total_expense = sum(expense)
-
         return self.total_expense
     
     def month_wise_analysis(self):
+        self.A_Incomes = []
+        self.A_Expense = []
         try:
             self.df = pd.read_csv('data.csv')
+            if self.df.empty == True:
+                print("No Data is Available")
+                return
         except Exception:
             print("No Data is available for analysis")
             return None
         self.df["Date"] = pd.to_datetime(self.df["Date"], errors="coerce").dt.date
-        self.df['month_year'] = pd.to_datetime(self.df['month_year']).dt.to_period('M')
+        self.df['month_year'] = pd.to_datetime(self.df['month_year'], format='%m-%Y').dt.to_period('M')
         month_year = self.df["month_year"].drop_duplicates()
         for period in month_year:
                 m_income = self.df.loc[(self.df["month_year"] == period) & (self.df["Type"] == "Income"), "Amount"]
@@ -68,7 +69,48 @@ class Analyzer:
         summary.to_csv('summary.csv', index=False)
         print(summary.to_string())
 
-         
+    def weekly_analysis(self):
+        self.df = pd.read_csv('data.csv')
+        # Convert to datetime
+        self.df['Date'] = pd.to_datetime(self.df['Date'], errors='coerce')
+
+        # Get week period
+        self.df['week'] = self.df['Date'].dt.to_period('W')
+        recent_week = self.df['week'].max()
+        
+        # Filter only recent week
+        week_df = self.df.loc[self.df['week'] == recent_week, ['Date', 'Type', 'Amount']]
+        
+        # Aggregate by Date and Type
+        grouped = week_df.groupby(['Date','Type'])['Amount'].sum().unstack(fill_value=0)
+
+        # Ensure both columns exist
+        if 'Income' not in grouped.columns:
+            grouped['Income'] = 0
+        if 'Expense' not in grouped.columns:
+            grouped['Expense'] = 0
+
+        # Create full 7-day index for that week
+        start_date = recent_week.start_time
+        dates = pd.date_range(start=start_date, periods=7, freq='D')
+
+        # Reindex so all days appear
+        report = grouped.reindex(dates, fill_value=0)
+        report.index.name = 'Date'
+        report['Day'] = report.index.strftime('%a')
+
+        x = report['Day']
+        y = report['Income']
+        z = report['Expense']
+        plt.bar(x,y)
+        plt.bar(x,z)
+        plt.title("Recent Week Report")
+        plt.xlabel('Day')
+        plt.ylabel('Amount')
+        plt.grid()
+        plt.show()
+        self.df['Date'] = pd.to_datetime(self.df['Date'], errors='coerce').dt.date
+            
 class IO_Analyzer(Analyzer):
     def __init__(self):
         super().__init__()
@@ -81,7 +123,8 @@ class IO_Analyzer(Analyzer):
                 3- View Income
                 4- View Expense
                 5- Visualize month wise data
-                6- Exit""")
+                6- Visualize Latest week Report
+                7- Exit""")
             
             key = input("Enter Your Choice: ")
 
@@ -100,7 +143,13 @@ class IO_Analyzer(Analyzer):
                 self.month_wise_analysis()
 
             elif key == '6':
+                self.weekly_analysis()
+            
+            elif key == '7':
                 break
+
+            else:
+                print("You have entered an invalid option.")
 
 
     def add_transaction(self):
@@ -121,13 +170,15 @@ class IO_Analyzer(Analyzer):
 
             try:
                 date = input ("Enter date: (MM/DD/YYYY)")
-                date = datetime.strptime(date, "%m/%d/%Y").date()
+                date = pd.to_datetime(date, format="%m/%d/%Y")
+                week = date.to_period('W')
+                date = date.date()
                 month_year = f"{date.month:02d}-{date.year}"
 
             except:
                 print("You have entered an invalid date.The format of data is (MM/DD/YYYY)")
                 continue
-            new_transaction = {"Date":date,"Type":type_a,"Amount":new_amount, "month_year":month_year}
+            new_transaction = {"Date":date,"Type":type_a,"Amount":new_amount, "month_year":month_year, 'week' : week}
             self.df = pd.concat([self.df, pd.DataFrame([new_transaction])], ignore_index=True)    
             self.df.to_csv("data.csv", index=False )
             print(f"new_transaction = Date:{date}, Type:{type_a}, Amount:{new_amount}\nTransaction Added successfully")
